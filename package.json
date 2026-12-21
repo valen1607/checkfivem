@@ -1,0 +1,13 @@
+{
+  "name": "gang-attendance-web",
+  "version": "1.0.0",
+  "description": "เว็บเช็คชื่อแก๊งด้วยรูปภาพ ล็อคอินผ่าน Discord",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "license": "MIT"
+}

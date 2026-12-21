@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>เช็คชื่อแก๊ง</title>
+<style>
+  :root { --bg:#0f1115; --card:#181b22; --line:#262a33; --txt:#e8eaee; --mute:#8a90a0; --acc:#5b8cff; --ok:#3ecf8e; --bad:#ff5d6c; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; }
+  .wrap { max-width:960px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:0; }
+  h2 { font-size:15px; margin:0 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:14px; }
+  .top { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:14px; }
+  .top .sp { flex:1; }
+  .mute { color:var(--mute); font-size:13px; }
+  input, select, button { background:#10131a; color:var(--txt); border:1px solid var(--line); border-radius:8px; padding:9px 10px; font-size:14px; font-family:inherit; }
+  button, .btn { background:var(--acc); border-color:var(--acc); color:#fff; cursor:pointer; font-weight:600; }
+  button:disabled { opacity:.5; cursor:default; }
+  .btn { display:inline-block; text-decoration:none; border-radius:8px; padding:10px 14px; font-size:14px; border:1px solid var(--acc); }
+  .btn.dc { background:#5865f2; border-color:#5865f2; display:block; text-align:center; }
+  .btn.ghost, button.ghost { background:#2a2f3b; border-color:var(--line); }
+  button.bad { background:var(--bad); border-color:var(--bad); }
+  button.sm { padding:5px 9px; font-size:12px; }
+  .tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:14px; }
+  .tabs button { background:#222735; border-color:var(--line); }
+  .tabs button.on { background:var(--acc); border-color:var(--acc); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  .row > input { flex:1 1 200px; }
+  .login { max-width:340px; margin:20vh auto; text-align:center; }
+  .drop { border:2px dashed var(--line); border-radius:12px; padding:22px 12px; text-align:center; cursor:pointer; display:block; margin:10px 0; }
+  .drop:hover, .drop.over { border-color:var(--acc); }
+  .drop input { display:none; }
+  #prev { max-width:100%; max-height:260px; border-radius:10px; margin-top:10px; display:none; }
+  .status { padding:12px; border-radius:10px; margin:8px 0; font-weight:600; }
+  .status.yes { background:rgba(62,207,142,.12); color:var(--ok); }
+  .status.no { background:rgba(255,93,108,.12); color:var(--bad); }
+  .thumb { width:64px; height:40px; object-fit:cover; border-radius:6px; cursor:pointer; border:1px solid var(--line); vertical-align:middle; }
+  .stats { display:flex; gap:10px; flex-wrap:wrap; margin:10px 0; }
+  .stat { background:#10131a; border:1px solid var(--line); border-radius:10px; padding:8px 14px; }
+  .stat b { display:block; font-size:20px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  th { color:var(--mute); font-weight:500; font-size:12px; }
+  .tbl { overflow-x:auto; }
+  .yes { color:var(--ok); } .no { color:var(--bad); }
+  .err { color:var(--bad); font-size:13px; margin-top:8px; min-height:1em; }
+  #ov { position:fixed; inset:0; background:rgba(0,0,0,.88); display:none; align-items:center; justify-content:center; padding:12px; z-index:9; }
+  #ov img { max-width:100%; max-height:100%; border-radius:10px; }
+  .hist { margin:6px 0 0; padding:0; list-style:none; font-size:13px; }
+  .hist li { padding:5px 0; border-bottom:1px solid var(--line); display:flex; justify-content:space-between; gap:8px; }
+</style>
+</head>
+<body>
+<div id="ov"><img id="ovimg" alt=""></div>
+
+<div id="login" class="wrap" style="display:none">
+  <div class="card login">
+    <h1 style="margin-bottom:8px">📋 เช็คชื่อแก๊ง</h1>
+    <p class="mute" style="margin:0 0 14px">เข้าสู่ระบบด้วยบัญชี Discord ที่มียศในเซิร์ฟเวอร์</p>
+    <a class="btn dc" href="/login">เข้าสู่ระบบด้วย Discord</a>
+  </div>
+</div>
+
+<div id="app" class="wrap" style="display:none">
+  <div class="top">
+    <h1>📋 เช็คชื่อแก๊ง</h1>
+    <span class="sp"></span>
+    <span class="mute" id="who"></span>
+    <a class="btn ghost" href="/logout">ออกจากระบบ</a>
+  </div>
+  <div class="tabs" id="tabs"></div>
+  <div id="member"></div>
+  <div id="lead"></div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = ts => ts ? new Date(ts * 1000).toLocaleString('th-TH', { dateStyle:'short', timeStyle:'short' }) : '-';
+
+let me = null, cur = null, gd = null, pending = null, selRound = null, rf = 'all', rollTimer = null;
+
+async function api(url, opt = {}) {
+  const r = await fetch(url, Object.assign({ credentials:'same-origin' }, opt));
+  if (r.status === 401) { showLogin(); throw new Error('login'); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || 'เกิดข้อผิดพลาด');
+  return j;
+}
+
+function showLogin() {
+  $('app').style.display = 'none';
+  $('login').style.display = 'block';
+}
+
+async function init() {
+  try { me = await api('/api/me'); } catch (e) { if (e.message !== 'login') alert(e.message); return; }
+  $('login').style.display = 'none';
+  $('app').style.display = 'block';
+  $('who').textContent = '👤 ' + me.user.name;
+  if (!cur || !me.gangs.some(g => g.key === cur)) cur = me.gangs[0].key;
+  renderTabs();
+  await loadGang();
+}
+
+function renderTabs() {
+  $('tabs').style.display = me.gangs.length > 1 ? 'flex' : 'none';
+  $('tabs').innerHTML = me.gangs.map(g => `<button data-k="${esc(g.key)}" class="${g.key === cur ? 'on' : ''}">${esc(g.label)}</button>`).join('');
+  $('tabs').querySelectorAll('button').forEach(b => b.onclick = () => { cur = b.dataset.k; pending = null; selRound = null; renderTabs(); loadGang(); });
+}
+
+async function loadGang() {
+  try { gd = await api('/api/gang/' + encodeURIComponent(cur)); } catch (e) { return; }
+  renderMember();
+  renderLead();
+}
+
+/* ---------------------------------------------------------- สมาชิก: ส่งรูป */
+
+function renderMember() {
+  const el = $('member');
+  if (!gd.member) { el.innerHTML = ''; return; }
+  let h = `<div class="card"><h2>📸 เช็คชื่อ — ${esc(gd.gang.label)}</h2>`;
+  if (!gd.open) {
+    h += '<p class="mute" style="margin:0">ยังไม่มีรอบเช็คชื่อที่เปิดอยู่ รอหัวหน้าเปิดรอบ</p>';
+  } else {
+    h += `<div><b>${esc(gd.open.title)}</b> ` + (gd.open.closesAt ? `<span class="mute">ปิดรับ ${fmt(gd.open.closesAt)}</span>` : '') + '</div>';
+    if (gd.mine) {
+      h += `<div class="status yes">✅ มาแล้ว <span class="mute" style="font-weight:400">${fmt(gd.mine.ts)}</span> <img class="thumb" src="/img/${esc(gd.mine.img)}" data-full="/img/${esc(gd.mine.img)}" style="float:right"></div>
+            <div class="mute">ส่งรูปใหม่เพื่อแทนที่ได้จนกว่ารอบจะปิด</div>`;
+    } else {
+      h += '<div class="status no">❌ ยังไม่ได้เช็คชื่อรอบนี้</div>';
+    }
+    h += `<label class="drop" id="drop">📷 แตะเพื่อเลือกรูป / ลากรูปมาวาง / กด Ctrl+V วางรูป
+            <input type="file" id="file" accept="image/*">
+            <img id="prev" alt=""></label>
+          <button id="send" disabled>ส่งรูปเช็คชื่อ</button>
+          <div class="err" id="merr"></div>`;
+  }
+  if (gd.history.length) {
+    h += '<div class="mute" style="margin-top:12px">ประวัติของคุณ (ล่าสุด)</div><ul class="hist">' +
+      gd.history.map(x => `<li><span>${esc(x.title)}</span><span class="mute">${fmt(x.ts)}</span></li>`).join('') + '</ul>';
+  }
+  el.innerHTML = h + '</div>';
+  if (gd.open) bindUpload();
+}
+
+function setPending(f) {
+  if (!f || !f.type.startsWith('image/')) return;
+  pending = f;
+  const p = $('prev');
+  if (!p) return;
+  p.src = URL.createObjectURL(f);
+  p.style.display = 'block';
+  $('send').disabled = false;
+  $('merr').textContent = '';
+}
+
+function bindUpload() {
+  const drop = $('drop');
+  $('file').onchange = e => setPending(e.target.files[0]);
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); setPending(e.dataTransfer.files[0]); };
+  $('send').onclick = sendPhoto;
+}
+
+document.addEventListener('paste', e => {
+  const f = [...(e.clipboardData?.files || [])][0];
+  if (f && $('drop')) setPending(f);
+});
+
+async function toJpeg(file) {
+  const bmp = await createImageBitmap(file);
+  const s = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * s);
+  c.height = Math.round(bmp.height * s);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(new Error('แปลงรูปไม่ได้')), 'image/jpeg', 0.8));
+}
+
+async function sendPhoto() {
+  if (!pending || !gd.open) return;
+  const btn = $('send');
+  btn.disabled = true;
+  btn.textContent = 'กำลังส่ง...';
+  try {
+    const blob = await toJpeg(pending);
+    await api('/api/checkin?round=' + gd.open.id, { method:'POST', headers:{ 'Content-Type':'image/jpeg' }, body: blob });
+    pending = null;
+    await loadGang();
+  } catch (e) {
+    const m = $('merr');
+    if (m) m.textContent = e.message;
+    btn.disabled = false;
+    btn.textContent = 'ส่งรูปเช็คชื่อ';
+  }
+}
+
+/* ---------------------------------------------------------- หัวหน้า: เปิดรอบ + รายชื่อ มา/ไม่มา */
+
+function renderLead() {
+  const el = $('lead');
+  clearInterval(rollTimer);
+  if (!gd.lead) { el.innerHTML = ''; return; }
+
+  let h = `<div class="card"><h2>👑 หัวหน้า — ${esc(gd.gang.label)}</h2>`;
+  if (gd.open) {
+    h += `<div class="row"><div style="flex:1 1 200px">รอบที่เปิดอยู่: <b>${esc(gd.open.title)}</b>` +
+         (gd.open.closesAt ? `<div class="mute">ปิดอัตโนมัติ ${fmt(gd.open.closesAt)}</div>` : '') + `</div>
+         <button class="bad" id="closeRound">ปิดรอบ</button></div>`;
+  } else {
+    h += `<div class="row">
+            <input id="rtitle" placeholder="ชื่อรอบ (เว้นว่างได้ เช่น เช็คชื่อ 20:00)" maxlength="100">
+            <select id="rmin">
+              <option value="0">ปิดเอง</option><option value="15">ปิดใน 15 นาที</option>
+              <option value="30">ปิดใน 30 นาที</option><option value="60">ปิดใน 1 ชม.</option>
+              <option value="120">ปิดใน 2 ชม.</option>
+            </select>
+            <button id="openRound">เปิดรอบเช็คชื่อ</button>
+          </div><div class="err" id="lerr"></div>`;
+  }
+  h += '</div>';
+
+  h += `<div class="card"><h2>🧾 รายชื่อ มา / ไม่มา</h2>
+        <div class="row"><select id="rsel">` +
+        (gd.rounds.length ? gd.rounds.map(r => `<option value="${r.id}">${esc(r.title)} · ${fmt(r.openedAt)}${r.open ? ' (เปิดอยู่)' : ''}</option>`).join('') : '<option value="">ยังไม่มีรอบ</option>') +
+        `</select>
+          <button class="ghost sm" data-f="all">ทั้งหมด</button>
+          <button class="ghost sm" data-f="yes">มา</button>
+          <button class="ghost sm" data-f="no">ไม่มา</button></div>
+        <div id="roll"></div></div>`;
+  el.innerHTML = h;
+
+  if ($('openRound')) $('openRound').onclick = openRound;
+  if ($('closeRound')) $('closeRound').onclick = closeRound;
+  el.querySelectorAll('button[data-f]').forEach(b => b.onclick = () => { rf = b.dataset.f; loadRoll(); });
+  const sel = $('rsel');
+  if (gd.rounds.length) {
+    if (!selRound || !gd.rounds.some(r => r.id === selRound)) selRound = gd.open ? gd.open.id : gd.rounds[0].id;
+    sel.value = selRound;
+    sel.onchange = () => { selRound = +sel.value; loadRoll(); };
+    loadRoll();
+    rollTimer = setInterval(loadRoll, 20000);
+  } else {
+    $('roll').innerHTML = '<p class="mute">ยังไม่มีข้อมูล</p>';
+  }
+}
+
+async function openRound() {
+  $('lerr').textContent = '';
+  try {
+    await api('/api/rounds', { method:'POST', headers:{ 'Content-Type':'application/json' },
+      body: JSON.stringify({ gang: cur, title: $('rtitle').value, minutes: $('rmin').value }) });
+    selRound = null;
+    await loadGang();
+  } catch (e) { $('lerr').textContent = e.message; }
+}
+
+async function closeRound() {
+  if (!confirm('ปิดรอบนี้ใช่ไหม? หลังปิดจะส่งรูปเพิ่มไม่ได้')) return;
+  try { await api('/api/rounds/' + gd.open.id + '/close', { method:'POST' }); await loadGang(); }
+  catch (e) { alert(e.message); }
+}
+
+async function loadRoll() {
+  if (!selRound || !$('roll')) return;
+  let d;
+  try { d = await api('/api/round/' + selRound); } catch (e) { return; }
+  const rows = d.rows.filter(r => rf === 'all' || (rf === 'yes') === r.present);
+  $('roll').innerHTML = `
+    <div class="stats">
+      <div class="stat"><span class="mute">มา</span><b class="yes">${d.present}</b></div>
+      <div class="stat"><span class="mute">ไม่มา</span><b class="no">${d.total - d.present}</b></div>
+      <div class="stat"><span class="mute">ทั้งหมด</span><b>${d.total}</b></div>
+    </div>
+    ${d.source === 'login' ? '<p class="mute">หมายเหตุ: "ไม่มา" นับจากคนที่เคยล็อคอินเข้าเว็บแล้ว (ตั้ง botToken เพื่อให้นับทุกคนที่มียศ)</p>' : ''}
+    <div class="tbl"><table>
+      <thead><tr><th>ชื่อ</th><th>สถานะ</th><th>เวลา</th><th>รูป</th><th></th></tr></thead>
+      <tbody>${rows.map(r => `<tr>
+        <td>${esc(r.name)}</td>
+        <td>${r.present ? '<span class="yes">✅ มา</span>' : '<span class="no">❌ ไม่มา</span>'}</td>
+        <td>${r.present ? fmt(r.ts) : '-'}</td>
+        <td>${r.img ? `<img class="thumb" src="/img/${esc(r.img)}" data-full="/img/${esc(r.img)}">` : '-'}</td>
+        <td>${r.checkId ? `<button class="bad sm" data-rm="${r.checkId}">ลบรูป</button>` : ''}</td>
+      </tr>`).join('') || '<tr><td colspan="5" class="mute">ไม่มีข้อมูล</td></tr>'}</tbody>
+    </table></div>`;
+  $('roll').querySelectorAll('button[data-rm]').forEach(b => b.onclick = async () => {
+    if (!confirm('ลบรูปนี้ ผู้เล่นจะกลายเป็น "ไม่มา" ในรอบนี้ ยืนยัน?')) return;
+    try { await api('/api/checks/' + b.dataset.rm + '/remove', { method:'POST' }); await loadGang(); }
+    catch (e) { alert(e.message); }
+  });
+}
+
+/* ---------------------------------------------------------- ขยายรูป + รีเฟรช */
+
+document.addEventListener('click', e => {
+  if (e.target.classList.contains('thumb')) { $('ovimg').src = e.target.dataset.full; $('ov').style.display = 'flex'; }
+  else if (e.target.closest('#ov')) $('ov').style.display = 'none';
+});
+
+setInterval(() => {
+  if ($('app').style.display !== 'none' && !pending && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'SELECT') loadGang();
+}, 30000);
+
+init();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+# ค่าจริง (มี Client Secret / webhook) ห้ามขึ้น GitHub
+config.js
+
+# ข้อมูลและรูปที่สมาชิกส่งมา
+data/
+
+node_modules/
+.DS_Store
+Thumbs.db

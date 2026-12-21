@@ -1,0 +1,6 @@
+# รูปภาพหน้าจอผู้เล่น (ห้ามขึ้น GitHub)
+shot_*.jpg
+
+# ไฟล์ระบบ
+.DS_Store
+Thumbs.db
